@@ -1,8 +1,9 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'task_database.dart';
+import 'ranking.dart';
+import 'categories_screen.dart';
 
-// The desk size. Change this one number to change the rule.
 const int maxFocus = 3;
 
 void main() => runApp(const SlothyApp());
@@ -31,12 +32,13 @@ class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final TabController tabController;
   List<Task> tasks = [];
+  List<Category> categories = [];
 
   @override
   void initState() {
     super.initState();
     tabController = TabController(length: 2, vsync: this);
-    loadTasks();
+    loadAll();
   }
 
   @override
@@ -45,11 +47,29 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
-  // ---- the two slices of the one list ----
+  // ---- helpers ----
 
-  List<Task> get chaosTasks => tasks.where((t) => !t.inFocus).toList();
+  Category? categoryOf(Task task) {
+    for (final c in categories) {
+      if (c.id == task.categoryId) return c;
+    }
+    return null;
+  }
 
-  // unfinished first (in the order you moved them), finished at the bottom
+  // Chaos: highest score first. On a tie, the newest first.
+  List<Task> get chaosTasks {
+    final now = DateTime.now();
+    final list = tasks.where((t) => !t.inFocus).toList();
+    list.sort((a, b) {
+      final scoreA = taskScore(a, categoryOf(a), now);
+      final scoreB = taskScore(b, categoryOf(b), now);
+      if (scoreA != scoreB) return scoreB.compareTo(scoreA);
+      return b.createdAt.compareTo(a.createdAt);
+    });
+    return list;
+  }
+
+  // Focus: in the order you moved them. Finished ones at the bottom.
   List<Task> get focusTasks {
     final list = tasks.where((t) => t.inFocus).toList();
     list.sort((a, b) {
@@ -67,11 +87,13 @@ class _HomeScreenState extends State<HomeScreen>
 
   // ---- actions ----
 
-  Future<void> loadTasks() async {
-    final loaded = await TaskDatabase.instance.getTasks();
+  Future<void> loadAll() async {
+    final loadedTasks = await TaskDatabase.instance.getTasks();
+    final loadedCategories = await TaskDatabase.instance.getCategories();
     if (!mounted) return;
     setState(() {
-      tasks = loaded;
+      tasks = loadedTasks;
+      categories = loadedCategories;
     });
   }
 
@@ -81,10 +103,10 @@ class _HomeScreenState extends State<HomeScreen>
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> addTask(String title) async {
-    final task = await TaskDatabase.instance.insert(title);
+  Future<void> addTask(String title, int? categoryId) async {
+    final task = await TaskDatabase.instance.insert(title, categoryId);
     setState(() {
-      tasks.insert(0, task); // newest at the top
+      tasks.insert(0, task);
     });
     if (tabController.index != 0) tabController.animateTo(0);
   }
@@ -109,7 +131,6 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> toggleDone(Task task) async {
-    // un-checking a finished task puts it back on the desk: is there room?
     if (task.isDone && activeFocusCount >= maxFocus) {
       showMessage('Your desk is full. Finish one first.');
       return;
@@ -118,6 +139,13 @@ class _HomeScreenState extends State<HomeScreen>
       task.isDone = !task.isDone;
     });
     await TaskDatabase.instance.save(task);
+
+    // finishing a task = "this category was just worked on"
+    final category = categoryOf(task);
+    if (task.isDone && category != null) {
+      category.lastDoneAt = DateTime.now().millisecondsSinceEpoch;
+      await TaskDatabase.instance.saveCategory(category);
+    }
   }
 
   Future<void> deleteTask(Task task) async {
@@ -134,11 +162,53 @@ class _HomeScreenState extends State<HomeScreen>
     await TaskDatabase.instance.deleteDone();
   }
 
+  Future<void> chooseCategory(Task task) async {
+    // -1 means "no category". null means the sheet was closed without a choice.
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final c in categories)
+              ListTile(
+                title: Text(c.name),
+                trailing:
+                    task.categoryId == c.id ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(context, c.id),
+              ),
+            ListTile(
+              title: const Text('No category'),
+              onTap: () => Navigator.pop(context, -1),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+    setState(() {
+      task.categoryId = choice == -1 ? null : choice;
+    });
+    await TaskDatabase.instance.save(task);
+  }
+
+  Future<void> openCategories() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+    );
+    // categories may have changed: reload everything
+    await loadAll();
+  }
+
   void openAddSheet() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => AddTaskSheet(onAdd: addTask),
+      builder: (context) => AddTaskSheet(
+        categories: categories,
+        onAdd: addTask,
+      ),
     );
   }
 
@@ -186,6 +256,8 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           child: TaskCard(
             task: task,
+            subtitle: categoryOf(task)?.name ?? 'No category',
+            onTap: () => chooseCategory(task),
             trailing: IconButton(
               tooltip: 'Move to Focus',
               visualDensity: VisualDensity.compact,
@@ -259,6 +331,7 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       child: TaskCard(
                         task: task,
+                        subtitle: categoryOf(task)?.name,
                         trailing: CheckMark(
                           done: task.isDone,
                           onTap: () => toggleDone(task),
@@ -288,12 +361,26 @@ class _HomeScreenState extends State<HomeScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 16),
-              const Text(
-                'Slothy',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w500),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Slothy',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Categories',
+                    onPressed: openCategories,
+                    icon: const Icon(Icons.category_outlined),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               TabBar(
                 controller: tabController,
                 labelColor: Colors.black,
@@ -318,9 +405,14 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 class AddTaskSheet extends StatefulWidget {
-  final void Function(String title) onAdd;
+  final List<Category> categories;
+  final void Function(String title, int? categoryId) onAdd;
 
-  const AddTaskSheet({super.key, required this.onAdd});
+  const AddTaskSheet({
+    super.key,
+    required this.categories,
+    required this.onAdd,
+  });
 
   @override
   State<AddTaskSheet> createState() => _AddTaskSheetState();
@@ -329,12 +421,13 @@ class AddTaskSheet extends StatefulWidget {
 class _AddTaskSheetState extends State<AddTaskSheet> {
   final controller = TextEditingController();
   final focusNode = FocusNode();
+  int? selectedCategoryId; // optional. Stays selected for the next task.
 
   void submit(String text) {
     final title = text.trim();
     if (title.isEmpty) return;
 
-    widget.onAdd(title);
+    widget.onAdd(title, selectedCategoryId);
     controller.clear();
     focusNode.requestFocus();
   }
@@ -355,53 +448,102 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
         16,
         MediaQuery.of(context).viewInsets.bottom + 16,
       ),
-      child: TextField(
-        controller: controller,
-        focusNode: focusNode,
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-        decoration: const InputDecoration(
-          hintText: 'What is on your mind?',
-          border: InputBorder.none,
-        ),
-        onSubmitted: submit,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: controller,
+            focusNode: focusNode,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              hintText: 'What is on your mind?',
+              border: InputBorder.none,
+            ),
+            onSubmitted: submit,
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final c in widget.categories)
+                ChoiceChip(
+                  label: Text(c.name),
+                  selected: selectedCategoryId == c.id,
+                  selectedColor: Colors.black,
+                  labelStyle: TextStyle(
+                    color: selectedCategoryId == c.id
+                        ? Colors.white
+                        : Colors.black,
+                  ),
+                  showCheckmark: false,
+                  onSelected: (picked) {
+                    setState(() {
+                      selectedCategoryId = picked ? c.id : null;
+                    });
+                    focusNode.requestFocus();
+                  },
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-// One card for both tabs. The right side (trailing) is the only difference:
-// an arrow in Chaos, a checkbox in Focus.
 class TaskCard extends StatelessWidget {
   final Task task;
   final Widget trailing;
+  final String? subtitle;
+  final VoidCallback? onTap;
 
-  const TaskCard({super.key, required this.task, required this.trailing});
+  const TaskCard({
+    super.key,
+    required this.task,
+    required this.trailing,
+    this.subtitle,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF6F6F6),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              task.title,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: task.isDone ? Colors.grey : Colors.black,
-                decoration: task.isDone ? TextDecoration.lineThrough : null,
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF6F6F6),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    task.title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: task.isDone ? Colors.grey : Colors.black,
+                      decoration:
+                          task.isDone ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                ],
               ),
             ),
-          ),
-          trailing,
-        ],
+            trailing,
+          ],
+        ),
       ),
     );
   }
