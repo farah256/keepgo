@@ -7,6 +7,8 @@ import 'habits_screen.dart';
 import 'work_log_db.dart';
 import 'hours_sheet.dart';
 import 'stats_screen.dart';
+import 'backup_screen.dart';
+
 
 const int maxFocus = 3;
 
@@ -303,6 +305,14 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+    Future<void> openBackup() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const BackupScreen()),
+    );
+    await loadAll(); // a restore may have replaced the data
+  }
+
   void openAddSheet() {
     showModalBottomSheet(
       context: context,
@@ -501,6 +511,11 @@ class _HomeScreenState extends State<HomeScreen>
                     tooltip: 'Stats',
                     onPressed: openStats,
                     icon: const Icon(Icons.bar_chart),
+                  ),
+                  IconButton(
+                    tooltip: 'Backup',
+                    onPressed: openBackup,
+                    icon: const Icon(Icons.backup_outlined),
                   ),
                 ],
               ),
