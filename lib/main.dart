@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'task_database.dart';
 import 'ranking.dart';
 import 'categories_screen.dart';
+import 'habits_screen.dart';
+import 'work_log_db.dart';
+import 'hours_sheet.dart';
+import 'stats_screen.dart';
 
 const int maxFocus = 3;
 
@@ -29,22 +33,30 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final TabController tabController;
   List<Task> tasks = [];
   List<Category> categories = [];
 
-  @override
+    @override
   void initState() {
     super.initState();
     tabController = TabController(length: 2, vsync: this);
+    WidgetsBinding.instance.addObserver(this);
     loadAll();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     tabController.dispose();
     super.dispose();
+  }
+
+  // called when you return to the app, e.g. the next morning
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) loadAll();
   }
 
   // ---- helpers ----
@@ -54,6 +66,10 @@ class _HomeScreenState extends State<HomeScreen>
       if (c.id == task.categoryId) return c;
     }
     return null;
+  }
+    Color stripeOf(Task task) {
+    final c = categoryOf(task);
+    return c == null ? const Color(0xFFCFCFCF) : Color(c.color);
   }
 
   // Chaos: highest score first. On a tie, the newest first.
@@ -87,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   // ---- actions ----
 
-  Future<void> loadAll() async {
+   Future<void> loadAll() async {
     final loadedTasks = await TaskDatabase.instance.getTasks();
     final loadedCategories = await TaskDatabase.instance.getCategories();
     if (!mounted) return;
@@ -95,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen>
       tasks = loadedTasks;
       categories = loadedCategories;
     });
+    await startNewDayIfNeeded();
   }
 
   void showMessage(String text) {
@@ -118,6 +135,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
     setState(() {
       task.focusPos = nextFocusPos;
+      task.focusDay = dayKey(DateTime.now());
     });
     await TaskDatabase.instance.save(task);
   }
@@ -125,27 +143,46 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> backToChaos(Task task) async {
     setState(() {
       task.focusPos = null;
+      task.focusDay = null;
       task.isDone = false;
     });
     await TaskDatabase.instance.save(task);
   }
 
-  Future<void> toggleDone(Task task) async {
-    if (task.isDone && activeFocusCount >= maxFocus) {
-      showMessage('Your desk is full. Finish one first.');
+    Future<void> toggleDone(Task task) async {
+    // un-checking: the task goes back on the desk. Is there room?
+    if (task.isDone) {
+      if (activeFocusCount >= maxFocus) {
+        showMessage('Your desk is full. Finish one first.');
+        return;
+      }
+      setState(() {
+        task.isDone = false;
+      });
+      await TaskDatabase.instance.save(task);
+      await WorkLogDb.instance.remove(task); // tear up the receipt
       return;
     }
+
+    // checking: ask how long it took
+    final hours = await showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => HoursSheet(title: task.title),
+    );
+    if (hours == null) return; // closed the sheet: nothing changes
+
     setState(() {
-      task.isDone = !task.isDone;
+      task.isDone = true;
     });
     await TaskDatabase.instance.save(task);
 
-    // finishing a task = "this category was just worked on"
     final category = categoryOf(task);
-    if (task.isDone && category != null) {
+    if (category != null) {
       category.lastDoneAt = DateTime.now().millisecondsSinceEpoch;
       await TaskDatabase.instance.saveCategory(category);
     }
+    await WorkLogDb.instance.log(task, category?.name, hours); // the receipt
   }
 
   Future<void> deleteTask(Task task) async {
@@ -160,6 +197,57 @@ class _HomeScreenState extends State<HomeScreen>
       tasks.removeWhere((t) => t.inFocus && t.isDone);
     });
     await TaskDatabase.instance.deleteDone();
+  }
+
+    // Cleaning the desk: runs when the app opens or comes back
+  Future<void> startNewDayIfNeeded() async {
+    final today = dayKey(DateTime.now());
+    for (final task in List<Task>.of(tasks)) {
+      if (!task.inFocus || task.focusDay == today) continue;
+      if (task.isDone) {
+        tasks.remove(task); // finished yesterday: into the bin
+        await TaskDatabase.instance.delete(task);
+      } else {
+        task.focusPos = null; // unfinished: back to the storage room
+        task.focusDay = null;
+        await TaskDatabase.instance.save(task);
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+    Future<void> pickForMe() async {
+    final free = maxFocus - activeFocusCount;
+    if (free <= 0) {
+      showMessage('Your desk is full.');
+      return;
+    }
+    final candidates = chaosTasks; // sorted, best score first
+    if (candidates.isEmpty) {
+      showMessage('Chaos is empty. Dump some tasks first.');
+      return;
+    }
+
+    final picked = <Task>[];
+    final usedCategories = <int?>{
+      for (final t in tasks.where((t) => t.inFocus && !t.isDone)) t.categoryId,
+    };
+
+    // best score first, one task per category
+    for (final t in candidates) {
+      if (picked.length >= free) break;
+      if (usedCategories.contains(t.categoryId)) continue;
+      picked.add(t);
+      usedCategories.add(t.categoryId);
+    }
+
+    for (final t in picked) {
+      setState(() {
+        t.focusPos = nextFocusPos;
+        t.focusDay = dayKey(DateTime.now());
+      });
+      await TaskDatabase.instance.save(t);
+    }
   }
 
   Future<void> chooseCategory(Task task) async {
@@ -199,6 +287,20 @@ class _HomeScreenState extends State<HomeScreen>
     );
     // categories may have changed: reload everything
     await loadAll();
+  }
+
+  void openHabits() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const HabitsScreen()),
+    );
+  }
+  
+  void openStats() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const StatsScreen()),
+    );
   }
 
   void openAddSheet() {
@@ -256,6 +358,10 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           child: TaskCard(
             task: task,
+            stripe: stripeOf(task),
+            importance: importanceOf(
+              taskScore(task, categoryOf(task), DateTime.now()),
+            ),
             subtitle: categoryOf(task)?.name ?? 'No category',
             onTap: () => chooseCategory(task),
             trailing: IconButton(
@@ -287,6 +393,13 @@ class _HomeScreenState extends State<HomeScreen>
                   style: const TextStyle(color: Colors.grey),
                 ),
               ),
+              TextButton(
+                onPressed: pickForMe,
+                child: const Text(
+                  'Pick for me',
+                  style: TextStyle(color: Colors.black),
+                ),
+              ),
               if (hasDone)
                 TextButton(
                   onPressed: clearDone,
@@ -302,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen>
           child: list.isEmpty
               ? const Center(
                   child: Text(
-                    'Nothing in focus.\nPick up to 3 from Chaos with the arrow.',
+                    'Nothing in focus.\nTap "Pick for me", or use the arrow in Chaos.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.grey),
                   ),
@@ -331,6 +444,7 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       child: TaskCard(
                         task: task,
+                        stripe: stripeOf(task),
                         subtitle: categoryOf(task)?.name,
                         trailing: CheckMark(
                           done: task.isDone,
@@ -377,6 +491,16 @@ class _HomeScreenState extends State<HomeScreen>
                     tooltip: 'Categories',
                     onPressed: openCategories,
                     icon: const Icon(Icons.category_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Habits',
+                    onPressed: openHabits,
+                    icon: const Icon(Icons.checklist),
+                  ),
+                  IconButton(
+                    tooltip: 'Stats',
+                    onPressed: openStats,
+                    icon: const Icon(Icons.bar_chart),
                   ),
                 ],
               ),
@@ -469,6 +593,10 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
               for (final c in widget.categories)
                 ChoiceChip(
                   label: Text(c.name),
+                    avatar: CircleAvatar(
+                    radius: 6,
+                    backgroundColor: Color(c.color),
+                  ),
                   selected: selectedCategoryId == c.id,
                   selectedColor: Colors.black,
                   labelStyle: TextStyle(
@@ -495,60 +623,124 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
 class TaskCard extends StatelessWidget {
   final Task task;
   final Widget trailing;
+  final Color stripe;
   final String? subtitle;
+  final Importance? importance;
   final VoidCallback? onTap;
 
   const TaskCard({
     super.key,
     required this.task,
     required this.trailing,
+    required this.stripe,
     this.subtitle,
+    this.importance,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final showPill = importance != null && importance != Importance.low;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF6F6F6),
+        child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          child: Container(
+            color: const Color(0xFFF6F6F6),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    task.title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: task.isDone ? Colors.grey : Colors.black,
-                      decoration:
-                          task.isDone ? TextDecoration.lineThrough : null,
+                  Container(width: 8, color: stripe), // the category color
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  task.title,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: task.isDone
+                                        ? Colors.grey
+                                        : Colors.black,
+                                    decoration: task.isDone
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
+                                if (subtitle != null || showPill)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Row(
+                                      children: [
+                                        if (subtitle != null)
+                                          Text(
+                                            subtitle!,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.grey,
+                                            ),
+                                          ),
+                                        if (subtitle != null && showPill)
+                                          const SizedBox(width: 8),
+                                        if (showPill)
+                                          ImportancePill(level: importance!),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          trailing,
+                        ],
+                      ),
                     ),
                   ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
                 ],
               ),
             ),
-            trailing,
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
+class ImportancePill extends StatelessWidget {
+  final Importance level;
+
+  const ImportancePill({super.key, required this.level});
+
+  @override
+  Widget build(BuildContext context) {
+    final high = level == Importance.high;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: high ? Colors.black : Colors.transparent,
+        border: Border.all(color: Colors.black),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        high ? 'Important' : 'Medium',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: high ? Colors.white : Colors.black,
+        ),
+      ),
+    );
+  }
+}
 class CheckMark extends StatelessWidget {
   final bool done;
   final VoidCallback onTap;

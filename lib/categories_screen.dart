@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'task_database.dart';
+import 'colors.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
@@ -36,17 +37,30 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Future<void> add() async {
     final name = nameController.text.trim();
     if (name.isEmpty) return;
-    await TaskDatabase.instance.insertCategory(name, 3);
+        await TaskDatabase.instance.insertCategory(
+      name,
+      5,
+      randomNudeColor(categories.map((c) => c.color).toList()),
+    );
     nameController.clear();
     await load();
   }
 
   Future<void> changePriority(Category c, int delta) async {
     setState(() {
-      c.priority = max(1, min(5, c.priority + delta));
+      c.priority = max(1, min(10, c.priority + delta));
     });
     await TaskDatabase.instance.saveCategory(c);
   }
+
+  Future<void> newColor(Category c) async {
+    final others = categories.where((x) => x != c).map((x) => x.color).toList();
+    setState(() {
+      c.color = randomNudeColor(others);
+    });
+    await TaskDatabase.instance.saveCategory(c);
+  }
+ 
 
   Future<void> remove(Category c) async {
     await TaskDatabase.instance.deleteCategory(c);
@@ -77,11 +91,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(12, 4, 12, 12),
                 child: Text(
-                  'Priority 5 = most important. Higher priority tasks '
+                  'Priority 10 = most important. Higher priority tasks '
                   'appear first in Chaos.',
                   style: TextStyle(color: Colors.grey),
                 ),
               ),
+              
               Expanded(
                 child: ListView.builder(
                   itemCount: categories.length,
@@ -96,6 +111,18 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       ),
                       child: Row(
                         children: [
+                            GestureDetector(
+                            onTap: () => newColor(c),
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              margin: const EdgeInsets.only(right: 12),
+                              decoration: BoxDecoration(
+                                color: Color(c.color),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
                           Expanded(
                             child: Text(
                               c.name,
@@ -105,6 +132,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                               ),
                             ),
                           ),
+
+                          
                           IconButton(
                             onPressed: () => changePriority(c, -1),
                             icon: const Icon(Icons.remove_circle_outline),
