@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'task_database.dart';
+import 'package:slothy/data/database.dart';
+
 
 // Every table we want to save
 const _tables = [

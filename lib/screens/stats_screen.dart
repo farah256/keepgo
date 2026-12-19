@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'task_database.dart';
-import 'work_log_db.dart';
+import 'package:slothy/data/work_log_db.dart';
+import 'package:slothy/utils/dates.dart';
+
 
 const _months = [
   'January', 'February', 'March', 'April', 'May', 'June',

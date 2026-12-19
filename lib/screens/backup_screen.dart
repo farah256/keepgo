@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'backup.dart';
+import 'package:slothy/data/backup.dart';
 
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});

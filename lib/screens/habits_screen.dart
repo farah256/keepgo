@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'task_database.dart';
-import 'habits_db.dart';
+import 'package:slothy/data/habits_db.dart';
+import 'package:slothy/utils/dates.dart';
 
 // The color of a finished day. Change it to any color you like,
 // for example the orange in your picture.
@@ -125,10 +125,33 @@ class _HabitsScreenState extends State<HabitsScreen>
     loadYear();
   }
 
-  Future<void> removeHabit(Habit habit) async {
+    Future<void> removeHabit(Habit habit) async {
+    // remove it from the screen first, as Dismissible requires
+    setState(() {
+      monthHabits.remove(habit);
+      yearHabits.remove(habit);
+    });
     await HabitsDb.instance.archiveHabit(habit.id);
-    await loadMonth();
     loadYear();
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('"${habit.title}" removed'),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Undo',
+            textColor: Colors.white,
+            onPressed: () async {
+              await HabitsDb.instance.unarchiveHabit(habit.id);
+              await loadMonth();
+              loadYear();
+            },
+          ),
+        ),
+      );
   }
 
   // ---- small building blocks ----

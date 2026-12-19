@@ -1,5 +1,6 @@
+import 'package:slothy/data/database.dart';
+import 'package:slothy/utils/dates.dart';
 import 'package:sqflite/sqflite.dart';
-import 'task_database.dart';
 
 class Habit {
   final int id;
@@ -103,6 +104,17 @@ class HabitsDb {
       'routine_checks',
       where: 'itemId = ? AND day >= ?',
       whereArgs: [id, today],
+    );
+  }
+  
+  // Undo a removal. (Today's check of that habit is not brought back.)
+  Future<void> unarchiveHabit(int id) async {
+    final db = await _db;
+    await db.update(
+      'routine_items',
+      {'archivedDay': null},
+      where: 'id = ?',
+      whereArgs: [id],
     );
   }
 }

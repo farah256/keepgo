@@ -1,5 +1,7 @@
 import 'dart:math';
-import 'task_database.dart';
+import 'package:slothy/models/task.dart';
+import 'package:slothy/models/category.dart';
+
 
 const int noCategoryPriority = 1; // a task with no category
 const int maxBoostDays = 10; // time stops adding points after this

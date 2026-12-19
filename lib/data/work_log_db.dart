@@ -1,5 +1,7 @@
+import 'package:slothy/data/database.dart';
+import 'package:slothy/models/task.dart';
+import 'package:slothy/utils/dates.dart';
 import 'package:sqflite/sqflite.dart';
-import 'task_database.dart';
 
 class WorkEntry {
   final String day;

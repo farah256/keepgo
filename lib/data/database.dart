@@ -1,74 +1,9 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
-import 'colors.dart';
-
-// '2026-12-18': one text per day
-String dayKey(DateTime d) =>
-    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-class Category {
-  final int? id;
-  String name;
-  int priority; // 1 (low) to 10 (high)
-  int? lastDoneAt;
-  bool mustDaily; // no longer used, kept in the database
-  int color; // the color as one number (ARGB)
-
-  Category({
-    this.id,
-    required this.name,
-    required this.priority,
-    this.lastDoneAt,
-    this.mustDaily = false,
-    required this.color,
-  });
-
-  factory Category.fromMap(Map<String, Object?> map) {
-    return Category(
-      id: map['id'] as int,
-      name: map['name'] as String,
-      priority: map['priority'] as int,
-      lastDoneAt: map['lastDoneAt'] as int?,
-      mustDaily: map['mustDaily'] == 1,
-      color: (map['color'] as int?) ?? 0xFFCFCFCF,
-    );
-  }
-}
-
-class Task {
-  final int? id;
-  final String title;
-  bool isDone;
-  int? focusPos; // null = Chaos; a number = Focus, and its order
-  String? focusDay; // the day it was moved to Focus
-  int? categoryId;
-  final int createdAt;
-
-  Task({
-    this.id,
-    required this.title,
-    this.isDone = false,
-    this.focusPos,
-    this.focusDay,
-    this.categoryId,
-    required this.createdAt,
-  });
-
-  bool get inFocus => focusPos != null;
-
-  factory Task.fromMap(Map<String, Object?> map) {
-    return Task(
-      id: map['id'] as int,
-      title: map['title'] as String,
-      isDone: map['isDone'] == 1,
-      focusPos: map['focusPos'] as int?,
-      focusDay: map['focusDay'] as String?,
-      categoryId: map['categoryId'] as int?,
-      createdAt:
-          (map['createdAt'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
-    );
-  }
-}
+import 'package:slothy/models/task.dart';
+import 'package:slothy/models/category.dart';
+import 'package:slothy/utils/colors.dart';
+import 'package:slothy/utils/dates.dart';
 
 class TaskDatabase {
   static final TaskDatabase instance = TaskDatabase._();
@@ -278,6 +213,16 @@ class TaskDatabase {
   Future<void> delete(Task task) async {
     final db = await database;
     await db.delete('tasks', where: 'id = ?', whereArgs: [task.id]);
+  }
+
+  // Put a deleted task back, with its old id (for Undo)
+  Future<void> restore(Task task) async {
+    final db = await database;
+    await db.insert(
+      'tasks',
+      task.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<void> deleteDone() async {

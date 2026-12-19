@@ -1,7 +1,9 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'task_database.dart';
-import 'colors.dart';
+import 'package:slothy/models/category.dart';
+import 'package:slothy/utils/colors.dart';
+import 'package:slothy/data/database.dart';
+
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
