@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:slothy/data/backup.dart';
+import 'package:keepgo/data/backup.dart';
+import 'package:keepgo/utils/app_theme.dart';
+import 'package:keepgo/widgets/screen_header.dart';
 
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
@@ -17,7 +19,8 @@ class _BackupScreenState extends State<BackupScreen> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     setState(() {
-      message = 'Copied (${(text.length / 1024).ceil()} KB). '
+      message =
+          'Copied (${(text.length / 1024).ceil()} KB). '
           'Now paste it into a notes app, or send it to yourself.';
     });
   }
@@ -26,7 +29,9 @@ class _BackupScreenState extends State<BackupScreen> {
     final clip = await Clipboard.getData(Clipboard.kTextPlain);
     final text = clip?.text ?? '';
     if (text.isEmpty) {
-      setState(() => message = 'The clipboard is empty. Copy your backup text first.');
+      setState(
+        () => message = 'The clipboard is empty. Copy your backup text first.',
+      );
       return;
     }
     if (!mounted) return;
@@ -41,11 +46,17 @@ class _BackupScreenState extends State<BackupScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.black)),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.primary),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Replace', style: TextStyle(color: Colors.black)),
+            child: const Text(
+              'Replace',
+              style: TextStyle(color: AppColors.primary),
+            ),
           ),
         ],
       ),
@@ -68,31 +79,20 @@ class _BackupScreenState extends State<BackupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  const Text(
-                    'Backup',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
+              const ScreenHeader(title: 'Backup'),
               const Padding(
                 padding: EdgeInsets.fromLTRB(12, 8, 12, 24),
                 child: Text(
                   'Your data lives only on this phone. Copy a backup now and '
                   'then, and keep the text somewhere safe.',
-                  style: TextStyle(color: Colors.grey),
+                  style: TextStyle(color: AppColors.muted),
                 ),
               ),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black,
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
@@ -105,18 +105,15 @@ class _BackupScreenState extends State<BackupScreen> {
                 width: double.infinity,
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.black,
-                    side: const BorderSide(color: Colors.black),
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
                   onPressed: restoreBackup,
                   child: const Text('Restore from clipboard'),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(message),
-              ),
+              Padding(padding: const EdgeInsets.all(12), child: Text(message)),
             ],
           ),
         ),

@@ -1,9 +1,9 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:slothy/models/task.dart';
-import 'package:slothy/models/category.dart';
-import 'package:slothy/utils/colors.dart';
-import 'package:slothy/utils/dates.dart';
+import 'package:keepgo/models/task.dart';
+import 'package:keepgo/models/category.dart';
+import 'package:keepgo/utils/colors.dart';
+import 'package:keepgo/utils/dates.dart';
 
 class TaskDatabase {
   static final TaskDatabase instance = TaskDatabase._();
@@ -17,10 +17,10 @@ class TaskDatabase {
   }
 
   Future<Database> _open() async {
-    final path = join(await getDatabasesPath(), 'slothy2.db');
+    final path = join(await getDatabasesPath(), 'keepgo2.db');
     return openDatabase(
       path,
-      version: 8, // was 7
+      version: 10,
       // brand-new install: build the final shape directly
       onCreate: (db, version) async {
         await db.execute('''
@@ -43,20 +43,17 @@ class TaskDatabase {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE tasks ADD COLUMN categoryId INTEGER');
           await db.execute('ALTER TABLE tasks ADD COLUMN createdAt INTEGER');
-          await db.update(
-            'tasks',
-            {'createdAt': DateTime.now().millisecondsSinceEpoch},
-          );
+          await db.update('tasks', {
+            'createdAt': DateTime.now().millisecondsSinceEpoch,
+          });
           await _createCategories(db); // already has the newest shape
         }
         if (oldVersion < 3) {
           await db.execute('ALTER TABLE tasks ADD COLUMN focusDay TEXT');
           // tasks already on the desk count as "moved today"
-          await db.update(
-            'tasks',
-            {'focusDay': dayKey(DateTime.now())},
-            where: 'focusPos IS NOT NULL',
-          );
+          await db.update('tasks', {
+            'focusDay': dayKey(DateTime.now()),
+          }, where: 'focusPos IS NOT NULL');
           if (oldVersion >= 2) {
             // categories table exists without the star column: add it
             await db.execute(
@@ -86,7 +83,7 @@ class TaskDatabase {
           final rows = await db.query('categories', orderBy: 'id');
           final used = <int>[];
           for (final r in rows) {
-            final color = randomNudeColor(used);
+            final color = randomThemeColor(used);
             used.add(color);
             await db.update(
               'categories',
@@ -96,12 +93,12 @@ class TaskDatabase {
             );
           }
         }
-                if (oldVersion == 7) {
+        if (oldVersion >= 7 && oldVersion < 10) {
           // give the existing categories new nude colors
           final rows = await db.query('categories', orderBy: 'id');
           final used = <int>[];
           for (final r in rows) {
-            final color = randomNudeColor(used);
+            final color = randomThemeColor(used);
             used.add(color);
             await db.update(
               'categories',
@@ -115,7 +112,7 @@ class TaskDatabase {
     );
   }
 
-    Future<void> _createCategories(Database db) async {
+  Future<void> _createCategories(Database db) async {
     await db.execute('''
       CREATE TABLE categories (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -133,7 +130,7 @@ class TaskDatabase {
       ['Family', 6],
       ['Hobbies', 3],
     ]) {
-      final color = randomNudeColor(used);
+      final color = randomThemeColor(used);
       used.add(color);
       await db.insert('categories', {
         'name': c[0],
@@ -143,6 +140,7 @@ class TaskDatabase {
       });
     }
   }
+
   Future<void> _createRoutineTables(Database db) async {
     await db.execute('''
       CREATE TABLE routine_items (
@@ -159,10 +157,9 @@ class TaskDatabase {
         PRIMARY KEY (day, itemId)
       )
     ''');
-    
   }
 
-    Future<void> _createWorkLog(Database db) async {
+  Future<void> _createWorkLog(Database db) async {
     await db.execute('''
       CREATE TABLE work_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -238,7 +235,7 @@ class TaskDatabase {
     return rows.map(Category.fromMap).toList();
   }
 
-    Future<void> insertCategory(String name, int priority, int color) async {
+  Future<void> insertCategory(String name, int priority, int color) async {
     final db = await database;
     await db.insert('categories', {
       'name': name,

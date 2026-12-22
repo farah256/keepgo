@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:keepgo/utils/app_theme.dart';
 
 class CheckMark extends StatelessWidget {
   final bool done;
@@ -10,17 +11,29 @@ class CheckMark extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 24,
-        height: 24,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutBack,
+        width: 28,
+        height: 28,
         decoration: BoxDecoration(
-          color: done ? Colors.black : Colors.transparent,
-          border: Border.all(color: Colors.black, width: 2),
-          borderRadius: BorderRadius.circular(6),
+          color: done ? AppColors.primary : Colors.transparent,
+          border: Border.all(color: AppColors.primary, width: 2),
+          borderRadius: BorderRadius.circular(9),
         ),
-        child: done
-            ? const Icon(Icons.check, size: 16, color: Colors.white)
-            : null,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          transitionBuilder: (child, animation) =>
+              ScaleTransition(scale: animation, child: child),
+          child: done
+              ? const Icon(
+                  Icons.check,
+                  key: ValueKey('on'),
+                  size: 18,
+                  color: Colors.white,
+                )
+              : const SizedBox.shrink(key: ValueKey('off')),
+        ),
       ),
     );
   }

@@ -1,19 +1,21 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:slothy/models/task.dart';
-import 'package:slothy/models/category.dart';
-import 'package:slothy/data/database.dart';
-import 'package:slothy/data/work_log_db.dart';
-import 'package:slothy/logic/ranking.dart';
-import 'package:slothy/utils/dates.dart';
-import 'package:slothy/widgets/task_card.dart';
-import 'package:slothy/widgets/check_mark.dart';
-import 'package:slothy/widgets/add_task_sheet.dart';
-import 'package:slothy/widgets/hours_sheet.dart';
-import 'package:slothy/screens/categories_screen.dart';
-import 'package:slothy/screens/habits_screen.dart';
-import 'package:slothy/screens/stats_screen.dart';
-import 'package:slothy/screens/backup_screen.dart';
+import 'package:keepgo/models/task.dart';
+import 'package:keepgo/models/category.dart';
+import 'package:keepgo/data/database.dart';
+import 'package:keepgo/data/work_log_db.dart';
+import 'package:keepgo/logic/ranking.dart';
+import 'package:keepgo/utils/dates.dart';
+import 'package:keepgo/widgets/task_card.dart';
+import 'package:keepgo/widgets/check_mark.dart';
+import 'package:keepgo/widgets/add_task_sheet.dart';
+import 'package:keepgo/widgets/hours_sheet.dart';
+import 'package:keepgo/utils/app_theme.dart';
+import 'package:keepgo/widgets/fade_slide_in.dart';
+import 'package:keepgo/widgets/animated_tab_view.dart';
+import 'package:keepgo/widgets/app_tab_bar.dart';
+import 'package:keepgo/widgets/motivation_banner.dart';
+import 'package:keepgo/utils/refresh.dart';
 
 // The desk size. Change this one number to change the rule.
 const int maxFocus = 3;
@@ -31,16 +33,22 @@ class _HomeScreenState extends State<HomeScreen>
   List<Task> tasks = [];
   List<Category> categories = [];
 
+  void onRefresh() {
+    loadAll();
+  }
+
   @override
   void initState() {
     super.initState();
     tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addObserver(this);
+    dataVersion.addListener(onRefresh);
     loadAll();
   }
 
   @override
   void dispose() {
+    dataVersion.removeListener(onRefresh);
     WidgetsBinding.instance.removeObserver(this);
     tabController.dispose();
     super.dispose();
@@ -63,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Color stripeOf(Task task) {
     final c = categoryOf(task);
-    return c == null ? const Color(0xFFCFCFCF) : Color(c.color);
+    return c == null ? AppColors.line : Color(c.color);
   }
 
   // Chaos: highest score first. On a tie, the newest first.
@@ -89,11 +97,13 @@ class _HomeScreenState extends State<HomeScreen>
     return list;
   }
 
-  int get activeFocusCount =>
-      tasks.where((t) => t.inFocus && !t.isDone).length;
+  int get activeFocusCount => tasks.where((t) => t.inFocus && !t.isDone).length;
 
   int get nextFocusPos =>
-      tasks.where((t) => t.inFocus).fold<int>(-1, (m, t) => max(m, t.focusPos!)) + 1;
+      tasks
+          .where((t) => t.inFocus)
+          .fold<int>(-1, (m, t) => max(m, t.focusPos!)) +
+      1;
 
   // ---- messages ----
 
@@ -302,8 +312,9 @@ class _HomeScreenState extends State<HomeScreen>
                   backgroundColor: Color(c.color),
                 ),
                 title: Text(c.name),
-                trailing:
-                    task.categoryId == c.id ? const Icon(Icons.check) : null,
+                trailing: task.categoryId == c.id
+                    ? const Icon(Icons.check)
+                    : null,
                 onTap: () => Navigator.pop(context, c.id),
               ),
             ListTile(
@@ -321,46 +332,12 @@ class _HomeScreenState extends State<HomeScreen>
     await TaskDatabase.instance.save(task);
   }
 
-  // ---- opening the other screens ----
-
-  Future<void> openCategories() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-    );
-    await loadAll(); // categories may have changed
-  }
-
-  void openHabits() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const HabitsScreen()),
-    );
-  }
-
-  void openStats() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const StatsScreen()),
-    );
-  }
-
-  Future<void> openBackup() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const BackupScreen()),
-    );
-    await loadAll(); // a restore may have replaced the data
-  }
-
   void openAddSheet() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => AddTaskSheet(
-        categories: categories,
-        onAdd: addTask,
-      ),
+      builder: (context) =>
+          AddTaskSheet(categories: categories, onAdd: addTask),
     );
   }
 
@@ -375,8 +352,8 @@ class _HomeScreenState extends State<HomeScreen>
       padding: const EdgeInsets.symmetric(horizontal: 20),
       alignment: alignment,
       decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Icon(icon, color: Colors.white),
     );
@@ -389,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen>
         child: Text(
           'Your head is clear.\nTap + to dump what is on your mind.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.grey),
+          style: TextStyle(color: AppColors.muted),
         ),
       );
     }
@@ -398,27 +375,31 @@ class _HomeScreenState extends State<HomeScreen>
       itemCount: list.length,
       itemBuilder: (context, index) {
         final task = list[index];
-        return Dismissible(
-          key: ValueKey(task.id),
-          direction: DismissDirection.endToStart,
-          onDismissed: (_) => deleteTask(task),
-          background: swipeBackground(
-            alignment: Alignment.centerRight,
-            icon: Icons.delete_outline,
-          ),
-          child: TaskCard(
-            task: task,
-            stripe: stripeOf(task),
-            importance: importanceOf(
-              taskScore(task, categoryOf(task), DateTime.now()),
+        return FadeSlideIn(
+          key: ValueKey('chaos-${task.id}'),
+          index: index,
+          child: Dismissible(
+            key: ValueKey(task.id),
+            direction: DismissDirection.endToStart,
+            onDismissed: (_) => deleteTask(task),
+            background: swipeBackground(
+              alignment: Alignment.centerRight,
+              icon: Icons.delete_outline,
             ),
-            subtitle: categoryOf(task)?.name ?? 'No category',
-            onTap: () => chooseCategory(task),
-            trailing: IconButton(
-              tooltip: 'Move to Focus',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => moveToFocus(task),
-              icon: const Icon(Icons.arrow_circle_right_outlined),
+            child: TaskCard(
+              task: task,
+              stripe: stripeOf(task),
+              importance: importanceOf(
+                taskScore(task, categoryOf(task), DateTime.now()),
+              ),
+              subtitle: categoryOf(task)?.name ?? 'No category',
+              onTap: () => chooseCategory(task),
+              trailing: IconButton(
+                tooltip: 'Move to Focus',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => moveToFocus(task),
+                icon: const Icon(Icons.arrow_forward),
+              ),
             ),
           ),
         );
@@ -440,14 +421,17 @@ class _HomeScreenState extends State<HomeScreen>
               Expanded(
                 child: Text(
                   '$activeFocusCount of $maxFocus on your desk',
-                  style: const TextStyle(color: Colors.grey),
+                  style: const TextStyle(color: AppColors.muted),
                 ),
               ),
               TextButton(
                 onPressed: pickForMe,
                 child: const Text(
                   'Pick for me',
-                  style: TextStyle(color: Colors.black),
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               if (hasDone)
@@ -455,7 +439,10 @@ class _HomeScreenState extends State<HomeScreen>
                   onPressed: clearDone,
                   child: const Text(
                     'Clear done',
-                    style: TextStyle(color: Colors.black),
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
             ],
@@ -467,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen>
                   child: Text(
                     'Nothing in focus.\nTap "Pick for me", or use the arrow in Chaos.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.grey),
+                    style: TextStyle(color: AppColors.muted),
                   ),
                 )
               : ListView.builder(
@@ -475,30 +462,34 @@ class _HomeScreenState extends State<HomeScreen>
                   itemCount: list.length,
                   itemBuilder: (context, index) {
                     final task = list[index];
-                    return Dismissible(
-                      key: ValueKey(task.id),
-                      onDismissed: (direction) {
-                        if (direction == DismissDirection.startToEnd) {
-                          backToChaos(task);
-                        } else {
-                          deleteTask(task);
-                        }
-                      },
-                      background: swipeBackground(
-                        alignment: Alignment.centerLeft,
-                        icon: Icons.undo,
-                      ),
-                      secondaryBackground: swipeBackground(
-                        alignment: Alignment.centerRight,
-                        icon: Icons.delete_outline,
-                      ),
-                      child: TaskCard(
-                        task: task,
-                        stripe: stripeOf(task),
-                        subtitle: categoryOf(task)?.name,
-                        trailing: CheckMark(
-                          done: task.isDone,
-                          onTap: () => toggleDone(task),
+                    return FadeSlideIn(
+                      key: ValueKey('focus-${task.id}'),
+                      index: index,
+                      child: Dismissible(
+                        key: ValueKey(task.id),
+                        onDismissed: (direction) {
+                          if (direction == DismissDirection.startToEnd) {
+                            backToChaos(task);
+                          } else {
+                            deleteTask(task);
+                          }
+                        },
+                        background: swipeBackground(
+                          alignment: Alignment.centerLeft,
+                          icon: Icons.undo,
+                        ),
+                        secondaryBackground: swipeBackground(
+                          alignment: Alignment.centerRight,
+                          icon: Icons.delete_outline,
+                        ),
+                        child: TaskCard(
+                          task: task,
+                          stripe: stripeOf(task),
+                          subtitle: categoryOf(task)?.name,
+                          trailing: CheckMark(
+                            done: task.isDone,
+                            onTap: () => toggleDone(task),
+                          ),
                         ),
                       ),
                     );
@@ -514,10 +505,13 @@ class _HomeScreenState extends State<HomeScreen>
     return Scaffold(
       floatingActionButton: FloatingActionButton(
         onPressed: openAddSheet,
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add),
+        backgroundColor: AppColors.accent,
+        foregroundColor: AppColors.ink,
+        elevation: 2,
+        shape: const CircleBorder(
+          side: BorderSide(color: AppColors.ink, width: 2),
+        ),
+        child: const Icon(Icons.add, size: 30),
       ),
       body: SafeArea(
         child: Padding(
@@ -526,51 +520,17 @@ class _HomeScreenState extends State<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Slothy',
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Categories',
-                    onPressed: openCategories,
-                    icon: const Icon(Icons.category_outlined),
-                  ),
-                  IconButton(
-                    tooltip: 'Habits',
-                    onPressed: openHabits,
-                    icon: const Icon(Icons.checklist),
-                  ),
-                  IconButton(
-                    tooltip: 'Stats',
-                    onPressed: openStats,
-                    icon: const Icon(Icons.bar_chart),
-                  ),
-                  IconButton(
-                    tooltip: 'Backup',
-                    onPressed: openBackup,
-                    icon: const Icon(Icons.backup_outlined),
-                  ),
-                ],
-              ),
+
+              const MotivationBanner(),
+
               const SizedBox(height: 8),
-              TabBar(
+
+              AppTabBar(
                 controller: tabController,
-                labelColor: Colors.black,
-                unselectedLabelColor: Colors.grey,
-                indicatorColor: Colors.black,
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                tabs: const [Tab(text: 'Chaos'), Tab(text: 'Focus')],
+                labels: const ['Chaos', 'Focus'],
               ),
               Expanded(
-                child: TabBarView(
+                child: AnimatedTabView(
                   controller: tabController,
                   children: [buildChaos(), buildFocus()],
                 ),

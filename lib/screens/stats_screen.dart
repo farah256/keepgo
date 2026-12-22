@@ -1,11 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:slothy/data/work_log_db.dart';
-import 'package:slothy/utils/dates.dart';
-
+import 'package:keepgo/data/work_log_db.dart';
+import 'package:keepgo/utils/dates.dart';
+import 'package:keepgo/utils/app_theme.dart';
+import 'package:keepgo/widgets/animated_tab_view.dart';
+import 'package:keepgo/widgets/app_tab_bar.dart';
+import 'package:keepgo/widgets/screen_header.dart';
+import 'package:keepgo/utils/refresh.dart';
 
 const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 String hoursText(double h) {
@@ -54,12 +68,14 @@ class _StatsScreenState extends State<StatsScreen>
   void initState() {
     super.initState();
     tab = TabController(length: 2, vsync: this);
+    dataVersion.addListener(onRefresh);
     loadMonth();
     loadYear();
   }
 
   @override
   void dispose() {
+    dataVersion.removeListener(onRefresh);
     tab.dispose();
     super.dispose();
   }
@@ -98,6 +114,11 @@ class _StatsScreenState extends State<StatsScreen>
     loadYear();
   }
 
+  void onRefresh() {
+    loadMonth();
+    loadYear();
+  }
+
   // ---- building blocks ----
 
   Widget navRow(String label, VoidCallback onPrev, VoidCallback? onNext) {
@@ -120,7 +141,7 @@ class _StatsScreenState extends State<StatsScreen>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF6F6F6),
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
       ),
       child: child,
@@ -139,7 +160,7 @@ class _StatsScreenState extends State<StatsScreen>
           ),
           Text(
             '${entries.length} tasks finished',
-            style: const TextStyle(color: Colors.grey),
+            style: const TextStyle(color: AppColors.muted),
           ),
         ],
       ),
@@ -152,20 +173,21 @@ class _StatsScreenState extends State<StatsScreen>
       return card(
         child: const Text(
           'Nothing finished yet.',
-          style: TextStyle(color: Colors.grey),
+          style: TextStyle(color: AppColors.muted),
         ),
       );
     }
     final sorted = totals.entries.toList()
       ..sort((a, b) => b.value.hours.compareTo(a.value.hours));
-    final maxHours =
-        sorted.first.value.hours == 0 ? 1.0 : sorted.first.value.hours;
+    final maxHours = sorted.first.value.hours == 0
+        ? 1.0
+        : sorted.first.value.hours;
 
     return card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('By category', style: TextStyle(color: Colors.grey)),
+          const Text('By category', style: TextStyle(color: AppColors.muted)),
           const SizedBox(height: 8),
           for (final e in sorted)
             Padding(
@@ -192,8 +214,8 @@ class _StatsScreenState extends State<StatsScreen>
                     child: LinearProgressIndicator(
                       value: e.value.hours / maxHours,
                       minHeight: 6,
-                      color: Colors.black,
-                      backgroundColor: const Color(0xFFE2E2E2),
+                      color: AppColors.primary,
+                      backgroundColor: AppColors.soft,
                     ),
                   ),
                 ],
@@ -206,29 +228,62 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget tasksCard() {
     if (monthEntries.isEmpty) return const SizedBox.shrink();
+
+    // total hours of each day
+    final dayHours = <String, double>{};
+    for (final e in monthEntries) {
+      dayHours[e.day] = (dayHours[e.day] ?? 0) + e.hours;
+    }
+
+    final rows = <Widget>[];
+    String? lastDay;
+    for (final e in monthEntries) {
+      // a new day starts: add its header
+      if (e.day != lastDay) {
+        lastDay = e.day;
+        final d = DateTime.parse(e.day);
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${_months[d.month - 1].substring(0, 3)} ${d.day}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                Text(
+                  hoursText(dayHours[e.day]!),
+                  style: const TextStyle(color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(child: Text(e.title)),
+              Text(e.hours == 0 ? '-' : hoursText(e.hours)),
+            ],
+          ),
+        ),
+      );
+    }
+
     return card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tasks', style: TextStyle(color: Colors.grey)),
-          const SizedBox(height: 8),
-          for (final e in monthEntries)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      e.day.substring(8), // '2026-12-19' -> '19'
-                      style: const TextStyle(color: Colors.grey),
-                    ),
-                  ),
-                  Expanded(child: Text(e.title)),
-                  Text(e.hours == 0 ? '-' : hoursText(e.hours)),
-                ],
-              ),
-            ),
+          const Text('Tasks', style: TextStyle(color: AppColors.muted)),
+          ...rows,
         ],
       ),
     );
@@ -253,38 +308,42 @@ class _StatsScreenState extends State<StatsScreen>
             runSpacing: gap,
             children: [
               for (var i = 0; i < 12; i++)
-                Builder(builder: (context) {
-                  final ratio = maxHours == 0 ? 0.0 : hours[i] / maxHours;
-                  final textColor = ratio > 0.5 ? Colors.white : Colors.black;
-                  return Container(
-                    width: width,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Color.lerp(
-                        const Color(0xFFE9E9E9),
-                        Colors.black,
-                        ratio,
+                Builder(
+                  builder: (context) {
+                    final ratio = maxHours == 0 ? 0.0 : hours[i] / maxHours;
+                    final textColor = ratio > 0.5
+                        ? Colors.white
+                        : AppColors.primary;
+                    return Container(
+                      width: width,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Color.lerp(
+                          AppColors.soft,
+                          AppColors.primary,
+                          ratio,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          _months[i].substring(0, 3),
-                          style: TextStyle(fontSize: 11, color: textColor),
-                        ),
-                        Text(
-                          hoursText(hours[i]),
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: textColor,
+                      child: Column(
+                        children: [
+                          Text(
+                            _months[i].substring(0, 3),
+                            style: TextStyle(fontSize: 11, color: textColor),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
+                          Text(
+                            hoursText(hours[i]),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: textColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
             ],
           );
         },
@@ -337,29 +396,10 @@ class _StatsScreenState extends State<StatsScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  const Text(
-                    'Stats',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-              TabBar(
-                controller: tab,
-                labelColor: Colors.black,
-                unselectedLabelColor: Colors.grey,
-                indicatorColor: Colors.black,
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                tabs: const [Tab(text: 'Month'), Tab(text: 'Year')],
-              ),
+              const ScreenHeader(title: 'Statistics'),
+              AppTabBar(controller: tab, labels: const ['Month', 'Year']),
               Expanded(
-                child: TabBarView(
+                child: AnimatedTabView(
                   controller: tab,
                   children: [buildMonth(), buildYear()],
                 ),

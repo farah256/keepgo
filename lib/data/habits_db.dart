@@ -1,5 +1,5 @@
-import 'package:slothy/data/database.dart';
-import 'package:slothy/utils/dates.dart';
+import 'package:keepgo/data/database.dart';
+import 'package:keepgo/utils/dates.dart';
 import 'package:sqflite/sqflite.dart';
 
 class Habit {
@@ -59,7 +59,9 @@ class HabitsDb {
     );
     final map = <int, Set<String>>{};
     for (final r in rows) {
-      map.putIfAbsent(r['itemId'] as int, () => <String>{}).add(r['day'] as String);
+      map
+          .putIfAbsent(r['itemId'] as int, () => <String>{})
+          .add(r['day'] as String);
     }
     return map;
   }
@@ -68,11 +70,10 @@ class HabitsDb {
   Future<void> setChecked(String day, int habitId, bool checked) async {
     final db = await _db;
     if (checked) {
-      await db.insert(
-        'routine_checks',
-        {'day': day, 'itemId': habitId},
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      await db.insert('routine_checks', {
+        'day': day,
+        'itemId': habitId,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     } else {
       await db.delete(
         'routine_checks',
@@ -106,7 +107,7 @@ class HabitsDb {
       whereArgs: [id, today],
     );
   }
-  
+
   // Undo a removal. (Today's check of that habit is not brought back.)
   Future<void> unarchiveHabit(int id) async {
     final db = await _db;

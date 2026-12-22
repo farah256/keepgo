@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:keepgo/utils/app_theme.dart';
 
 // Closes with the number of hours. Skip = 0 hours.
 // Closing by tapping outside returns null (= cancel).
@@ -55,7 +56,7 @@ class _HoursSheetState extends State<HoursSheet> {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),
-          Text(widget.title, style: const TextStyle(color: Colors.grey)),
+          Text(widget.title, style: const TextStyle(color: AppColors.muted)),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
@@ -73,15 +74,19 @@ class _HoursSheetState extends State<HoursSheet> {
               Expanded(
                 child: TextField(
                   controller: controller,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   onSubmitted: (_) => submitCustom(),
                   decoration: const InputDecoration(hintText: 'Other (hours)'),
                 ),
               ),
               TextButton(
                 onPressed: submitCustom,
-                child: const Text('OK', style: TextStyle(color: Colors.black)),
+                child: const Text(
+                  'OK',
+                  style: TextStyle(color: AppColors.primary),
+                ),
               ),
             ],
           ),
@@ -89,7 +94,10 @@ class _HoursSheetState extends State<HoursSheet> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: () => Navigator.pop(context, 0.0),
-              child: const Text('Skip', style: TextStyle(color: Colors.grey)),
+              child: const Text(
+                'Skip',
+                style: TextStyle(color: AppColors.muted),
+              ),
             ),
           ),
         ],

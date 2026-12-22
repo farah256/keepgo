@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:slothy/models/category.dart';
+import 'package:keepgo/models/category.dart';
+import 'package:keepgo/utils/app_theme.dart';
 
 class AddTaskSheet extends StatefulWidget {
   final List<Category> categories;
@@ -71,11 +72,11 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                     backgroundColor: Color(c.color),
                   ),
                   selected: selectedCategoryId == c.id,
-                  selectedColor: Colors.black,
+                  selectedColor: AppColors.primary,
                   labelStyle: TextStyle(
                     color: selectedCategoryId == c.id
                         ? Colors.white
-                        : Colors.black,
+                        : AppColors.primary,
                   ),
                   showCheckmark: false,
                   onSelected: (picked) {

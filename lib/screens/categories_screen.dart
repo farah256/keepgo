@@ -1,9 +1,11 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:slothy/models/category.dart';
-import 'package:slothy/utils/colors.dart';
-import 'package:slothy/data/database.dart';
-
+import 'package:keepgo/models/category.dart';
+import 'package:keepgo/data/database.dart';
+import 'package:keepgo/utils/app_theme.dart';
+import 'package:keepgo/utils/colors.dart';
+import 'package:keepgo/utils/refresh.dart';
+import 'package:keepgo/widgets/screen_header.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key});
@@ -19,13 +21,19 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   @override
   void initState() {
     super.initState();
+    dataVersion.addListener(onRefresh);
     load();
   }
 
   @override
   void dispose() {
+    dataVersion.removeListener(onRefresh);
     nameController.dispose();
     super.dispose();
+  }
+
+  void onRefresh() {
+    load();
   }
 
   Future<void> load() async {
@@ -39,10 +47,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Future<void> add() async {
     final name = nameController.text.trim();
     if (name.isEmpty) return;
-        await TaskDatabase.instance.insertCategory(
+    await TaskDatabase.instance.insertCategory(
       name,
       5,
-      randomNudeColor(categories.map((c) => c.color).toList()),
+      randomThemeColor(categories.map((c) => c.color).toList()),
     );
     nameController.clear();
     await load();
@@ -58,11 +66,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Future<void> newColor(Category c) async {
     final others = categories.where((x) => x != c).map((x) => x.color).toList();
     setState(() {
-      c.color = randomNudeColor(others);
+      c.color = randomThemeColor(others);
     });
     await TaskDatabase.instance.saveCategory(c);
   }
- 
 
   Future<void> remove(Category c) async {
     await TaskDatabase.instance.deleteCategory(c);
@@ -78,27 +85,16 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  const Text(
-                    'Categories',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
+              const ScreenHeader(title: 'Categories'),
               const Padding(
                 padding: EdgeInsets.fromLTRB(12, 4, 12, 12),
                 child: Text(
                   'Priority 10 = most important. Higher priority tasks '
                   'appear first in Chaos.',
-                  style: TextStyle(color: Colors.grey),
+                  style: TextStyle(color: AppColors.muted),
                 ),
               ),
-              
+
               Expanded(
                 child: ListView.builder(
                   itemCount: categories.length,
@@ -108,12 +104,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF6F6F6),
+                        color: AppColors.card,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Row(
                         children: [
-                            GestureDetector(
+                          GestureDetector(
                             onTap: () => newColor(c),
                             child: Container(
                               width: 22,
@@ -135,7 +131,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             ),
                           ),
 
-                          
                           IconButton(
                             onPressed: () => changePriority(c, -1),
                             icon: const Icon(Icons.remove_circle_outline),

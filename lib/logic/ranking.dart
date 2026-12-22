@@ -1,13 +1,14 @@
 import 'dart:math';
-import 'package:slothy/models/task.dart';
-import 'package:slothy/models/category.dart';
-
+import 'package:keepgo/models/task.dart';
+import 'package:keepgo/models/category.dart';
 
 const int noCategoryPriority = 1; // a task with no category
 const int maxBoostDays = 10; // time stops adding points after this
 
 int daysSince(int millis, DateTime now) {
-  final days = now.difference(DateTime.fromMillisecondsSinceEpoch(millis)).inDays;
+  final days = now
+      .difference(DateTime.fromMillisecondsSinceEpoch(millis))
+      .inDays;
   return max(0, min(maxBoostDays, days));
 }
 
@@ -28,6 +29,7 @@ int taskScore(Task task, Category? category, DateTime now) {
 
   return importance + neglect + waiting;
 }
+
 enum Importance { high, medium, low }
 
 // The thresholds live here, change them if the pills feel too rare or too common

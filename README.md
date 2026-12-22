@@ -1,4 +1,4 @@
-# slothy
+# keepgo
 
 A new Flutter project.
 

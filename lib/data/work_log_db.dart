@@ -1,6 +1,6 @@
-import 'package:slothy/data/database.dart';
-import 'package:slothy/models/task.dart';
-import 'package:slothy/utils/dates.dart';
+import 'package:keepgo/data/database.dart';
+import 'package:keepgo/models/task.dart';
+import 'package:keepgo/utils/dates.dart';
 import 'package:sqflite/sqflite.dart';
 
 class WorkEntry {

@@ -1,6 +1,5 @@
 import 'dart:convert';
-import 'package:slothy/data/database.dart';
-
+import 'package:keepgo/data/database.dart';
 
 // Every table we want to save
 const _tables = [
@@ -15,7 +14,7 @@ class Backup {
   // All the rows of all the tables, as one piece of text
   static Future<String> export() async {
     final db = await TaskDatabase.instance.database;
-    final data = <String, Object?>{'app': 'slothy', 'format': 1};
+    final data = <String, Object?>{'app': 'keepgo', 'format': 1};
     for (final table in _tables) {
       data[table] = await db.query(table);
     }
@@ -28,10 +27,10 @@ class Backup {
     try {
       decoded = jsonDecode(text);
     } catch (_) {
-      return 'This is not a Slothy backup.';
+      return 'This is not a keepgo backup.';
     }
-    if (decoded is! Map || decoded['app'] != 'slothy') {
-      return 'This is not a Slothy backup.';
+    if (decoded is! Map || decoded['app'] != 'keepgo') {
+      return 'This is not a keepgo backup.';
     }
     final data = Map<String, dynamic>.from(decoded);
     for (final table in _tables) {

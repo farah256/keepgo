@@ -1,4 +1,4 @@
-package com.example.slothy
+package com.example.keepgo
 
 import io.flutter.embedding.android.FlutterActivity
 

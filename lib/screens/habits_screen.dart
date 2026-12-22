@@ -1,14 +1,30 @@
 import 'package:flutter/material.dart';
-import 'package:slothy/data/habits_db.dart';
-import 'package:slothy/utils/dates.dart';
+import 'package:keepgo/data/habits_db.dart';
+import 'package:keepgo/utils/dates.dart';
+import 'package:keepgo/utils/app_theme.dart';
+import 'package:keepgo/widgets/animated_tab_view.dart';
+import 'package:keepgo/widgets/app_tab_bar.dart';
+import 'package:keepgo/widgets/fade_slide_in.dart';
+import 'package:keepgo/widgets/screen_header.dart';
+import 'package:keepgo/utils/refresh.dart';
 
 // The color of a finished day. Change it to any color you like,
 // for example the orange in your picture.
-const Color doneColor = Colors.black;
+const Color doneColor = AppColors.primary;
 
 const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 class HabitsScreen extends StatefulWidget {
@@ -42,12 +58,14 @@ class _HabitsScreenState extends State<HabitsScreen>
   void initState() {
     super.initState();
     tab = TabController(length: 2, vsync: this);
+    dataVersion.addListener(onRefresh);
     loadMonth();
     loadYear();
   }
 
   @override
   void dispose() {
+    dataVersion.removeListener(onRefresh);
     tab.dispose();
     newHabitController.dispose();
     super.dispose();
@@ -125,7 +143,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     loadYear();
   }
 
-    Future<void> removeHabit(Habit habit) async {
+  Future<void> removeHabit(Habit habit) async {
     // remove it from the screen first, as Dismissible requires
     setState(() {
       monthHabits.remove(habit);
@@ -154,6 +172,11 @@ class _HabitsScreenState extends State<HabitsScreen>
       );
   }
 
+  void onRefresh() {
+    loadMonth();
+    loadYear();
+  }
+
   // ---- small building blocks ----
 
   Widget navRow(String label, VoidCallback onPrev, VoidCallback? onNext) {
@@ -175,7 +198,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF6F6F6),
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
       ),
       child: child,
@@ -192,7 +215,7 @@ class _HabitsScreenState extends State<HabitsScreen>
         padding: const EdgeInsets.only(right: 20),
         alignment: Alignment.centerRight,
         decoration: BoxDecoration(
-          color: Colors.black,
+          color: AppColors.primary,
           borderRadius: BorderRadius.circular(16),
         ),
         child: const Icon(Icons.delete_outline, color: Colors.white),
@@ -215,12 +238,10 @@ class _HabitsScreenState extends State<HabitsScreen>
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: done
-            ? doneColor
-            : (active ? Colors.white : const Color(0xFFEAEAEA)),
+        color: done ? doneColor : (active ? Colors.white : AppColors.soft),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-          color: isToday ? Colors.black : const Color(0xFFCFCFCF),
+          color: isToday ? AppColors.primary : AppColors.line,
           width: isToday ? 2 : 1,
         ),
       ),
@@ -230,7 +251,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           fontSize: 10,
           color: done
               ? Colors.white
-              : (isFuture || !active ? Colors.grey : Colors.black),
+              : (isFuture || !active ? AppColors.muted : AppColors.primary),
         ),
       ),
     );
@@ -261,7 +282,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                 ),
                 Text(
                   '${checks.length} days',
-                  style: const TextStyle(color: Colors.grey),
+                  style: const TextStyle(color: AppColors.muted),
                 ),
                 if (isThisMonth && habit.activeOn(today)) ...[
                   const SizedBox(width: 12),
@@ -273,10 +294,14 @@ class _HabitsScreenState extends State<HabitsScreen>
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: todayChecked ? doneColor : Colors.transparent,
-                        border: Border.all(color: Colors.black, width: 2),
+                        border: Border.all(color: AppColors.primary, width: 2),
                       ),
                       child: todayChecked
-                          ? const Icon(Icons.check, size: 18, color: Colors.white)
+                          ? const Icon(
+                              Icons.check,
+                              size: 18,
+                              color: Colors.white,
+                            )
                           : null,
                     ),
                   ),
@@ -288,7 +313,8 @@ class _HabitsScreenState extends State<HabitsScreen>
               builder: (context, constraints) {
                 const gap = 4.0;
                 const perRow = 11;
-                final size = (constraints.maxWidth - gap * (perRow - 1)) / perRow;
+                final size =
+                    (constraints.maxWidth - gap * (perRow - 1)) / perRow;
                 return Wrap(
                   spacing: gap,
                   runSpacing: gap,
@@ -309,8 +335,8 @@ class _HabitsScreenState extends State<HabitsScreen>
   Widget yearCell(int index, int count, double width) {
     final daysInMonth = DateTime(year, index + 2, 0).day;
     final ratio = (count / daysInMonth).clamp(0.0, 1.0);
-    final color = Color.lerp(const Color(0xFFE9E9E9), doneColor, ratio)!;
-    final textColor = ratio > 0.5 ? Colors.white : Colors.black;
+    final color = Color.lerp(AppColors.soft, doneColor, ratio)!;
+    final textColor = ratio > 0.5 ? Colors.white : AppColors.primary;
 
     return Container(
       width: width,
@@ -357,7 +383,10 @@ class _HabitsScreenState extends State<HabitsScreen>
                   ),
                 ),
               ),
-              Text('$total days', style: const TextStyle(color: Colors.grey)),
+              Text(
+                '$total days',
+                style: const TextStyle(color: AppColors.muted),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -365,7 +394,8 @@ class _HabitsScreenState extends State<HabitsScreen>
             builder: (context, constraints) {
               const gap = 6.0;
               const perRow = 6;
-              final width = (constraints.maxWidth - gap * (perRow - 1)) / perRow;
+              final width =
+                  (constraints.maxWidth - gap * (perRow - 1)) / perRow;
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
@@ -397,10 +427,15 @@ class _HabitsScreenState extends State<HabitsScreen>
             padding: EdgeInsets.all(12),
             child: Text(
               'No habits yet.\nAdd your first one below.',
-              style: TextStyle(color: Colors.grey),
+              style: TextStyle(color: AppColors.muted),
             ),
           ),
-        for (final habit in monthHabits) monthCard(habit),
+        for (var i = 0; i < monthHabits.length; i++)
+          FadeSlideIn(
+            key: ValueKey('m-${monthHabits[i].id}'),
+            index: i,
+            child: monthCard(monthHabits[i]),
+          ),
         Row(
           children: [
             Expanded(
@@ -433,10 +468,15 @@ class _HabitsScreenState extends State<HabitsScreen>
             padding: EdgeInsets.all(12),
             child: Text(
               'No habits in this year.',
-              style: TextStyle(color: Colors.grey),
+              style: TextStyle(color: AppColors.muted),
             ),
           ),
-        for (final habit in yearHabits) yearCard(habit),
+        for (var i = 0; i < yearHabits.length; i++)
+          FadeSlideIn(
+            key: ValueKey('m-${yearHabits[i].id}'),
+            index: i,
+            child: yearCard(yearHabits[i]),
+          ),
       ],
     );
   }
@@ -450,29 +490,10 @@ class _HabitsScreenState extends State<HabitsScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  const Text(
-                    'Habits',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-              TabBar(
-                controller: tab,
-                labelColor: Colors.black,
-                unselectedLabelColor: Colors.grey,
-                indicatorColor: Colors.black,
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                tabs: const [Tab(text: 'Month'), Tab(text: 'Year')],
-              ),
+              const ScreenHeader(title: 'Habits'),
+              AppTabBar(controller: tab, labels: const ['Month', 'Year']),
               Expanded(
-                child: TabBarView(
+                child: AnimatedTabView(
                   controller: tab,
                   children: [buildMonth(), buildYear()],
                 ),
